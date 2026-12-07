@@ -218,7 +218,7 @@ and the dependencies. Commit revisions are not displayed.
 
 Imported upstream versions and commits are recorded separately in release notes.
 The latest imported upstream checkpoint is
-[OriCmd 0.13.8b, commit 6550a43](https://github.com/mmag/OriCmd/commit/6550a43).
+[OriCmd 0.13.9b, commit 8971b0d](https://github.com/mmag/OriCmd/commit/8971b0d).
 Upstream imports preserve this fork's release numbering.
 
 ## Keys
