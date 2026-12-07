@@ -1,7 +1,14 @@
 name: Checks
 
+# Only main: local-build is always the same commit as main, and feature and upstream
+# branches are pushed together with it, so running on every branch and tag ran each
+# commit up to four times. Commits that change only documentation are skipped.
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
   schedule:
@@ -9,10 +16,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   core:
