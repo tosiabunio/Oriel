@@ -229,8 +229,8 @@ scripts/test/regress.sh                   # main file operations, checked on dis
   the bottom bar, dialogs restyled here), keep the fork's behavior and port the
   upstream fix into it rather than dropping either; ask only when the two cannot
   both be kept.
-- Last upstream check: 2026-11-27. `origin/main` was `6550a43` (0.13.8b,
-  2026-11-27), merged the same day (see "Upstream 0.13.8b integrated" below).
+- Last upstream check: 2026-12-07. `origin/main` was `8971b0d` (0.13.9b,
+  2026-12-06), merged on 2026-12-07 (see "Upstream 0.13.9b integrated" below).
 
 ## Work in progress
 
@@ -1629,3 +1629,25 @@ to 0.13.8b/22); `README.ru.md` stays deleted; `scripts/test/run.sh` kept the for
   with `build/vd/verify-driver`, size, checksum, codesign, universal app and helper;
   it is the latest release. Reinstalled as fork build 70, "2026.11.2 (70)". Upstream
   base 0.13.8b (`6550a43`).
+
+## Upstream 0.13.9b integrated on 2026-12-07: release 2026.12.0
+
+Branch `upstream-0.13.9b` (worktree `build/u9`), merge `051f105`: upstream `b4175a1`
+through `8971b0d`. `VolumeSpace(for:)` (`FileSystem/Volume.swift`) reads
+`volumeIsLocalKey`; a network volume (`volumeIsLocal == false`) takes
+`volumeAvailableCapacityKey`, because SMB shares can report zero for
+`volumeAvailableCapacityForImportantUsageKey`; local volumes are unchanged. It merged
+cleanly with the fork's `summary(short:)`; every free-space reader (panel header,
+`PanelView`, the sidebar's devices) goes through `VolumeSpace`. Only the project
+file conflicted (kept the fork's; upstream bumped to 0.13.9b/23). No automated check
+(the tests mount no SMB share).
+- Validation: 430 of 430 regression checks, the five UX suites, 11 accessibility
+  checks, 13 core tests, 25 signed-update checks, localization.
+- Installed as fork build 71 and pushed (`main` = `local-build` = `051f105`, with
+  `upstream-0.13.9b`), then `scripts/release.sh 2026.12.0` (the first December
+  release; release commit `8b0d257`, internal build 38):
+  https://github.com/tosiabunio/Oriel/releases/tag/v2026.12.0 has
+  `Oriel-2026.12.0.dmg` (9,021,574 bytes, SHA-256 `d72b9c92…7f156e8c`), verified with
+  `build/vd/verify-driver`, size, checksum, codesign, universal app and helper; it is
+  the latest release. Reinstalled as fork build 72, "2026.12.0 (72)". Upstream base
+  0.13.9b (`8971b0d`).
