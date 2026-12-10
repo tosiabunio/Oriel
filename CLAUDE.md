@@ -229,8 +229,10 @@ scripts/test/regress.sh                   # main file operations, checked on dis
   the bottom bar, dialogs restyled here), keep the fork's behavior and port the
   upstream fix into it rather than dropping either; ask only when the two cannot
   both be kept.
-- Last upstream check: 2026-12-07. `origin/main` was `8971b0d` (0.13.9b,
-  2026-12-06), merged on 2026-12-07 (see "Upstream 0.13.9b integrated" below).
+- Last upstream check: 2026-12-10. `origin/main` was `e110a97` (0.14.3b,
+  2026-12-08), merged the same day (see "Upstream 0.14.3b integrated" below).
+- CI runs only for pushes to `main` (since 2026-12-11), and not for pushes that change
+  only Markdown or `docs/`; `workflow_dispatch` still runs it on any branch.
 
 ## Work in progress
 
@@ -1651,3 +1653,49 @@ file conflicted (kept the fork's; upstream bumped to 0.13.9b/23). No automated c
   `build/vd/verify-driver`, size, checksum, codesign, universal app and helper; it is
   the latest release. Reinstalled as fork build 72, "2026.12.0 (72)". Upstream base
   0.13.9b (`8971b0d`).
+
+## Upstream 0.14.3b integrated on 2026-12-10: release 2026.12.1
+
+Branch `upstream-0.14.3b` (worktree `build/ua`, from `ci-quieter`), merge `43ec574`:
+upstream 0.14b to 0.14.3b through `e110a97`.
+- Finder extension: target `OriCmdFinder` (`FinderExtension/`, `Config/Finder-Info.plist`,
+  `Config/Finder.entitlements`, sandboxed), here named **Oriel Finder**, bundle ID
+  `io.github.tosiabunio.oriel.Finder`, links `oriel://reveal/<path>` (upstream:
+  `oricmd:`) declared in `Config/OriCmd-Info.plist` and handled by
+  `AppDelegate.application(_:open:)`. It opens the app it lies in. macOS leaves it off
+  until the user turns it on in System Settings.
+- Building registers an app with Launch Services, and with it the extension: a Debug
+  build in a worktree became the extension the Finder would run. So Debug builds leave
+  it out (`EXCLUDED_SOURCE_FILE_NAMES = OriCmdFinder.appex` in the app's Debug
+  configuration), and `scripts/unregister-build.sh <app>` (called by `install-local.sh`
+  and `make-dmg.sh`) unregisters Release copies. Check:
+  `pluginkit -mAvvv -p com.apple.FinderSync` names only `/Applications/Oriel.app`.
+- Tabs: `Tab.archive`, `.searchResults` and `.finderSelection` (in `+Locations`),
+  `pendingTabActivation`, ported into the fork's `+Tabs` and `+Archives`. Beyond
+  upstream: coming to an archive's or found files' tab clears the quick filter, the
+  selected-only filter, the folder sizes and the branch view of the tab left;
+  `canLock` refuses such tabs when they are not active too; `currentTab()` still saves
+  a tab whose folder could not be read but which has since connected to a server.
+- Find Files: `View (F3)` among the trailing buttons; `FileSearch.Found.entry` is an
+  `ArchiveEntry` and `Found` is no longer `Hashable`. Lister: `ContentSearch`,
+  `display(_:)` (its views are subviews of the content view, Quick Look kept hidden),
+  Whole words; the fork's toolbar and hex shading stay.
+- `KeyboardLayout`: shortcuts match the U.S. layout's positions whatever the layout
+  (the user's is Polish Pro, where nothing changes). Tests: `fr+` keys.
+- CI (`ci-quieter`, `f5bbf11`): all failed and cancelled runs since 2026-11-01 had
+  never reached a runner (GitHub's macOS arm64 capacity) or were superseded in the
+  Checks concurrency group; every push ran three workflows per branch and tag. Now only
+  on `main`, without that group. The shortage can still fail a run.
+- Checks: upstream's 26 (the viewer's title check adapted to the fork's title and
+  subtitle), tabfound, tabfilter.
+- Validation: 457 of 457 regression checks, the five UX suites, 11 accessibility
+  checks, 13 core tests, 25 signed-update checks, localization, captures of Find Files
+  and the Lister. The Finder's menu item itself was not tried (the extension is off).
+- Installed as fork build 73 and pushed (`main` = `local-build` = `43ec574`, with
+  `upstream-0.14.3b` and `ci-quieter`; three CI runs instead of twelve), then
+  `scripts/release.sh 2026.12.1` (release commit `29f97a6`, internal build 39):
+  https://github.com/tosiabunio/Oriel/releases/tag/v2026.12.1 has
+  `Oriel-2026.12.1.dmg` (9,102,175 bytes, SHA-256 `1d492a7c…22f892c750`), verified with
+  `build/vd/verify-driver`, size, checksum, codesign, universal app, helper and
+  extension; it is the latest release. Reinstalled as fork build 74, "2026.12.1 (74)".
+  Upstream base 0.14.3b (`e110a97`).
