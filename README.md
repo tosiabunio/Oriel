@@ -180,6 +180,12 @@ by themselves (the app's identity and the repository's name changed with it):
 download it from the Releases page. If the Dock shows a second icon, keep the new
 one in the Dock and remove the old one.
 
+Oriel can also open folders from the Finder: turn on **Oriel Finder** in System
+Settings (General → Login Items & Extensions), then right-click a file or folder and
+choose **Open Folder in Oriel**. It opens a new tab in the active panel; for a file,
+its folder with the cursor on the file. A right-click on the background of a Finder
+window opens that window's folder.
+
 ## Building
 
 Requires macOS 14+ and Xcode.
@@ -218,7 +224,7 @@ and the dependencies. Commit revisions are not displayed.
 
 Imported upstream versions and commits are recorded separately in release notes.
 The latest imported upstream checkpoint is
-[OriCmd 0.13.9b, commit 8971b0d](https://github.com/mmag/OriCmd/commit/8971b0d).
+[OriCmd 0.14.3b, commit e110a97](https://github.com/mmag/OriCmd/commit/e110a97).
 Upstream imports preserve this fork's release numbering.
 
 ## Keys
@@ -423,6 +429,10 @@ coloring, which Oriel checks; nothing can leave the Mac through it. A highlighti
 that takes more than 5 seconds is stopped (the text stays plain).
 
 #### Find Files (`Alt+F7`)
+
+Press `F3` on a result to open the file in the viewer. If you searched by content,
+press `F3` again to select the first match, then again for the next. `Esc` returns
+to the search results.
 
 - **General:** masks (`*.txt;*.md`) or a regular expression for the name; the
   folder and how many levels of subfolders; the text — case-sensitive or not,

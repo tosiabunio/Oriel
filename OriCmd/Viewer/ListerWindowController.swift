@@ -64,16 +64,17 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
     private let scrollView = NSTextView.scrollableTextView()
     private var textView: NSTextView { scrollView.documentView as! NSTextView }
     private var preview: QLPreviewView?
+    private weak var displayedView: NSView?
     /// Only the latest requested text or hex view is shown.
     private var loadToken = 0
     /// The highlighting of the text shown, cancelled when another text comes.
     private var highlighting: Task<Void, Never>?
     /// The text shown is laid out by the formatting (F), not as in the file.
     private var isFormatted = false
-    /// Shift+F7's search (F3 / Shift+F3 repeat it); nil: the find bar's.
-    private var search: Search?
-    /// A search in hex waiting for the hex dump to be shown.
-    private var pendingSearch: (forward: Bool, Void)?
+    /// Shift+F7 or the search that found this file. F3 repeats it in this window.
+    private var search: ContentSearch?
+    private var isLoadingText = false
+    private var pendingSearchForward: Bool?
     /// The toolbar's controls: the previous and next file, how the file is shown
     /// (1, 3, 7), the text's options (W, H, F), and its encodings.
     private let filesControl = NSSegmentedControl()
@@ -82,17 +83,11 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
     private let encodingMenu = NSMenu()
     private var findItem: NSToolbarItem?
 
-    private struct Search {
-        let text: String
-        let caseSensitive: Bool
-        let isRegex: Bool
-        let isHex: Bool
-    }
-
     /// Shows `url`; N / P step through `siblings` (the other files of its folder).
     /// `title` replaces the path in the window title (for files from servers and archives).
-    static func show(_ url: URL, siblings: [URL] = [], title: String? = nil) {
-        let controller = ListerWindowController(url: url, siblings: siblings)
+    static func show(_ url: URL, siblings: [URL] = [], title: String? = nil,
+                     search: ContentSearch? = nil, encoding: TextEncoding = .automatic) {
+        let controller = ListerWindowController(url: url, siblings: siblings, search: search, encoding: encoding)
         if let title {
             controller.shownPath = title
             controller.updateTitle()
@@ -101,7 +96,9 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         controller.showWindow(nil)
     }
 
-    private init(url: URL, siblings: [URL]) {
+    private init(url: URL, siblings: [URL], search: ContentSearch?, encoding: TextEncoding) {
+        self.search = search
+        self.encoding = encoding
         self.url = url
         self.siblings = siblings
         shownPath = url.path
@@ -126,7 +123,11 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         // The text and the hex dump clear of the window's edges.
         textView.textContainerInset = NSSize(width: 10, height: 8)
         buildToolbar()
-        show(Self.defaultMode(for: url))
+        if let search {
+            show(search.isHex ? .hex : .text, useFormatting: false)
+        } else {
+            show(Self.defaultMode(for: url))
+        }
         updateTitle()
         window.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
     }
@@ -160,7 +161,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
 
     func windowWillClose(_ notification: Notification) {
         highlighting?.cancel()
-        preview?.close()
+        loadToken += 1
         Self.openControllers.removeAll { $0 === self }
     }
 
@@ -174,7 +175,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         if modifiers == .command, event.shortcutCharacters == "p", let window {
             if mode == .text || mode == .hex {
                 Printing.print(textView.string, title: url.lastPathComponent, in: window)
-            } else if let view = window.contentView {
+            } else if let view = displayedView {
                 Printing.print(view, title: url.lastPathComponent, in: window)
             }
             return true
@@ -220,7 +221,14 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
 
     private func find(_ action: NSTextFinder.Action) {
         guard mode != .preview, mode != .model else { return }
-        if action == .showFindInterface { search = nil }
+        if action == .showFindInterface {
+            if let search {
+                let pasteboard = NSPasteboard(name: .find)
+                pasteboard.clearContents()
+                pasteboard.setString(search.text, forType: .string)
+            }
+            search = nil
+        }
         // Tables are searched as text, DjVu pages in their text layer.
         if mode == .table { show(.text) }
         if mode == .book, bookFormat == "djvu", !djvuShowsText {
@@ -243,6 +251,8 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         field.widthAnchor.constraint(equalToConstant: 360).isActive = true
         let caseBox = NSButton(checkboxWithTitle: String(localized: "Case sensitive"), target: nil, action: nil)
         let regexBox = NSButton(checkboxWithTitle: String(localized: "Regular expression"), target: nil, action: nil)
+        let wordsBox = NSButton(checkboxWithTitle: String(localized: "Whole words"), target: nil, action: nil)
+        wordsBox.state = search?.wholeWords == true ? .on : .off
         let hexBox = NSButton(checkboxWithTitle: String(localized: "Hex (bytes)"), target: nil, action: nil)
         caseBox.state = search?.caseSensitive == true ? .on : .off
         regexBox.state = search?.isRegex == true ? .on : .off
@@ -251,7 +261,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                              (hexBox, "listerFindHex")] as [(NSView, String)] {
             view.identifier = NSUserInterfaceItemIdentifier(name)
         }
-        let options = NSStackView(views: [caseBox, regexBox, hexBox])
+        let options = NSStackView(views: [caseBox, wordsBox, regexBox, hexBox])
         let stack = NSStackView(views: [field, options])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -265,8 +275,9 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return }
-            search = Search(text: field.stringValue, caseSensitive: caseBox.state == .on,
-                            isRegex: regexBox.state == .on && hexBox.state != .on, isHex: hexBox.state == .on)
+            search = ContentSearch(text: field.stringValue, caseSensitive: caseBox.state == .on,
+                                   isRegex: regexBox.state == .on && hexBox.state != .on, isHex: hexBox.state == .on,
+                                   wholeWords: wordsBox.state == .on && hexBox.state != .on)
             findAgain(forward: true)
         }
     }
@@ -275,22 +286,24 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
     /// there is none further on; a beep when there is none at all.
     private func findAgain(forward: Bool) {
         guard let search else { return }
+        if search.isHex && mode != .hex {
+            show(.hex)
+        } else if !search.isHex && (mode == .table || mode == .model || mode == .preview) {
+            show(.text)
+        }
+        if isLoadingText {
+            pendingSearchForward = forward
+            return
+        }
         if search.isHex {
-            guard mode == .hex else {
-                // Found in the hex dump, once it is shown.
-                pendingSearch = (forward, ())
-                show(.hex)
-                return
-            }
             findBytes(search, forward: forward)
             return
         }
-        if mode == .table { show(.text) }
         let text = textView.string as NSString
         let selection = textView.selectedRange()
         let found: NSRange?
-        if search.isRegex {
-            guard let regex = try? NSRegularExpression(pattern: search.text,
+        if let pattern = search.regexPattern {
+            guard let regex = try? NSRegularExpression(pattern: pattern,
                                                        options: search.caseSensitive ? [] : .caseInsensitive) else {
                 NSSound.beep()
                 return
@@ -319,7 +332,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
 
     /// Bytes looked for in the file (as much of it as the hex dump shows) and
     /// selected in the dump: 16 bytes a line, each byte 3 characters after the offset.
-    private func findBytes(_ search: Search, forward: Bool) {
+    private func findBytes(_ search: ContentSearch, forward: Bool) {
         let digits = search.text.filter { !$0.isWhitespace }
         guard !digits.isEmpty, digits.count.isMultiple(of: 2) else {
             NSSound.beep()
@@ -582,11 +595,32 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
 
     // MARK: - Modes
 
+    /// Keep Quick Look attached so it closes automatically with the window, even in another mode.
+    private func display(_ view: NSView) {
+        guard view !== displayedView, let container = window?.contentView else { return }
+        if let preview, displayedView === preview {
+            preview.isHidden = true
+            preview.previewItem = nil
+        } else {
+            displayedView?.removeFromSuperview()
+        }
+        if view.superview == nil {
+            view.frame = container.bounds
+            view.autoresizingMask = [.width, .height]
+            container.addSubview(view)
+        }
+        view.isHidden = false
+        displayedView = view
+    }
+
     /// `keepingPlace`: the text shown again (in another encoding) stays about where it was.
-    private func show(_ mode: Mode, keepingPlace: Bool = false) {
+    private func show(_ mode: Mode, keepingPlace: Bool = false, useFormatting: Bool = true) {
         guard let window else { return }
         highlighting?.cancel()
+        loadToken += 1
         self.mode = mode
+        isLoadingText = mode == .hex || mode == .text
+        pendingSearchForward = nil
         textView.textContainerInset = plainInset
         updateTitle()
         switch mode {
@@ -598,8 +632,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
             // Up to 32 MB of text: read and decoded off the main thread.
             textView.string = ""
             setWrapping(mode == .text ? wrapsLines : false)
-            window.contentView = scrollView
-            loadToken += 1
+            display(scrollView)
             let token = loadToken
             let url = self.url
             let encoding = self.encoding
@@ -609,7 +642,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                 guard token == loadToken else { return }
                 var text = content.text
                 // Laid out in the helper service (F); as in the file when it cannot be.
-                if mode == .text, Self.formats, let language = Self.formatLanguage(for: url),
+                if mode == .text, useFormatting, Self.formats, let language = Self.formatLanguage(for: url),
                    let formatted = await SyntaxHighlighter.format(text, language: language) {
                     guard token == loadToken else { return }
                     text = formatted
@@ -618,10 +651,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                 textView.string = text
                 makePlain()
                 if mode == .hex { shadeHexDump() }
-                if mode == .hex, let pending = pendingSearch, let search {
-                    pendingSearch = nil
-                    findBytes(search, forward: pending.forward)
-                }
+                isLoadingText = false
                 if let name = content.encoding {
                     encodingName = name
                 }
@@ -637,6 +667,10 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                         textView.scroll(NSPoint(x: 0, y: rect.minY))
                     }
                 }
+                if let forward = pendingSearchForward {
+                    pendingSearchForward = nil
+                    findAgain(forward: forward)
+                }
             }
         case .preview:
             if let format = Self.pageFormat(for: url) {
@@ -647,8 +681,8 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                 preview = QLPreviewView(frame: .zero, style: .normal)
             }
             guard let preview else { return }
+            display(preview)
             preview.previewItem = url as NSURL
-            window.contentView = preview
         case .table:
             showTable()
         case .book:
@@ -656,13 +690,14 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         case .model:
             showModel()
         }
-        window.makeFirstResponder(window.contentView)
+        window.makeFirstResponder(displayedView)
     }
 
     /// An HTML file or Markdown made into a page, shown locked (see WebPreview);
     /// the text when it cannot be.
     private func showPage(_ format: String) {
-        loadToken += 1
+        textView.string = ""
+        display(scrollView)
         let token = loadToken
         let url = self.url, encoding = self.encoding
         Task {
@@ -670,13 +705,16 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
             if format == "markdown" {
                 let content = await Self.content(of: url, hex: false, encoding: encoding)
                 guard token == loadToken else { return }
-                guard let body = await SyntaxHighlighter.markdown(content.text) else { return show(.text) }
+                let body = await SyntaxHighlighter.markdown(content.text)
+                guard token == loadToken else { return }
+                guard let body else { return show(.text) }
                 page = MarkdownPage.html(body: body, title: url.deletingPathExtension().lastPathComponent)
             }
             guard token == loadToken, mode == .preview else { return }
-            guard let view = await WebPreview.make(showing: url, page: page, encoding: encoding) else { return show(.text) }
+            let view = await WebPreview.make(showing: url, page: page, encoding: encoding)
             guard token == loadToken, mode == .preview, let window else { return }
-            window.contentView = view
+            guard let view else { return show(.text) }
+            display(view)
             window.makeFirstResponder(view.firstResponderView)
         }
     }
@@ -688,8 +726,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
         bookContents = []
         bookTitle = ""
         setWrapping(true)
-        window?.contentView = scrollView
-        loadToken += 1
+        display(scrollView)
         let token = loadToken
         let url = self.url
         guard let format = bookFormat else { return show(.text) }
@@ -708,7 +745,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
                     controller.djvuShowsText = true
                     controller.show(.book)
                 }
-                window.contentView = pages
+                display(pages)
                 window.makeFirstResponder(pages.firstResponderView)
                 bookTitle = String(localized: "\(book.pages.count) pages")
                 updateTitle()
@@ -735,9 +772,8 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
     /// it in 3D; the text or hex when it cannot be read.
     private func showModel() {
         textView.string = ""
-        window?.contentView = scrollView
+        display(scrollView)
         modelTitle = ""
-        loadToken += 1
         let token = loadToken
         let url = self.url
         guard let format = modelFormat else { return show(.text) }
@@ -747,7 +783,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
             guard token == loadToken, mode == .model, let window else { return }
             guard let model else { return show(Self.looksLikeText(url) ? .text : .hex) }
             let view = ModelView(model: model)
-            window.contentView = view
+            display(view)
             window.makeFirstResponder(view.firstResponderView)
             // 12.5 × 40 × 3, or 6E38 for sizes no one would read in digits.
             let dimensions = [model.size.x, model.size.y, model.size.z].map { value in
@@ -788,8 +824,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
     /// shows it; the text instead when the file is too big or holds no table.
     private func showTable() {
         textView.string = ""
-        window?.contentView = scrollView
-        loadToken += 1
+        display(scrollView)
         let token = loadToken
         let url = self.url
         let encoding = self.encoding
@@ -804,7 +839,7 @@ final class ListerWindowController: NSWindowController, NSWindowDelegate, NSText
             guard token == loadToken, mode == .table, let window else { return }
             guard let table else { return show(.text) }
             let grid = TableGridView(table: table)
-            window.contentView = grid
+            display(grid)
             window.makeFirstResponder(grid.firstResponderView)
         }
     }
@@ -1154,6 +1189,21 @@ extension ListerWindowController: NSToolbarDelegate {
 /// Lets the Lister handle its single-key commands before the text view sees them.
 private final class ListerWindow: NSWindow {
     var keyHandler: ((NSEvent) -> Bool)?
+
+    /// The app's Close Tab shortcut (⌘W by default) closes the frontmost Lister.
+    @objc(cm_CloseCurrentTab:)
+    func closeCurrentTab(_ sender: Any?) {
+        performClose(sender)
+    }
+
+    /// Handle the viewer's Command shortcuts before AppKit offers them to text views or the main menu.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.modifierFlags.contains(.command), attachedSheet == nil else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if keyHandler?(event) == true { return true }
+        return super.performKeyEquivalent(with: event.latinized ?? event)
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, keyHandler?(event) == true { return }

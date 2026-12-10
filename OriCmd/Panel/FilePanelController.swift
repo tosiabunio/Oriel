@@ -46,6 +46,8 @@ final class FilePanelController: NSViewController {
     var forwardHistory: [HistoryEntry] = []
 
     var tabs: [Tab]
+    /// The tab chosen whose folder is still being read.
+    var pendingTabActivation: UUID?
     var activeTabIndex: Int
 
     /// Shows the tab bar even for a single tab, so both panels line up
@@ -368,6 +370,7 @@ final class FilePanelController: NSViewController {
 
     private func show(_ listing: Listing, of directory: URL, selecting name: String?, recordingHistory: Bool) {
         loadTask = nil
+        pendingTabActivation = nil
         let entries = listing.entries
         if searchResults != nil {
             searchResults = nil
@@ -391,6 +394,7 @@ final class FilePanelController: NSViewController {
             }
             listView.setMarked([])
         }
+        if tabs[activeTabIndex].directory != directory { tabs[activeTabIndex].finderSelection = nil }
         self.directory = directory
         self.entries = entries
         entriesOrder = listing.sortOrder
@@ -960,6 +964,7 @@ final class FilePanelController: NSViewController {
         }
         directory = root.standardizedFileURL
         watcher = nil
+        pendingTabActivation = nil
         searchResults = (title, items.map(\.url))
         entries = items
         entriesOrder = nil
@@ -1095,6 +1100,13 @@ final class FilePanelController: NSViewController {
         }
         if let onlyNames {
             items = items.filter { onlyNames.contains($0.name) }
+        }
+        // An entry the Finder asked for is listed whatever hides it, in its tab only.
+        let tab = tabs[activeTabIndex]
+        if let reveal = tab.finderSelection, tab.directory == directory, archive == nil, remote == nil, searchResults == nil,
+           !items.contains(where: { $0.name == reveal }), entries.contains(where: { $0.name == reveal }) {
+            let visible = Set(items.map(\.name))
+            items = entries.filter { $0.name == reveal || visible.contains($0.name) }
         }
         var rules: [String] = []
         if let quickFilter { rules.append(String(localized: "Text: \(quickFilter)")) }

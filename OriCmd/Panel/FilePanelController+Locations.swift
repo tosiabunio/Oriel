@@ -26,6 +26,32 @@ extension FilePanelController {
         func path(of name: String) -> String {
             folder.isEmpty ? name : folder + "/" + name
         }
+
+        /// Extracts the entry `name` of the folder into a new temporary folder.
+        func extractToTemporaryFolder(_ name: String, in window: NSWindow?) async -> URL? {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "OriCmd-\(UUID().uuidString)")
+            let path = self.path(of: name)
+            do {
+                let password = try await ArchivePasswords.password(
+                    for: url, entries: ArchivePasswords.entries(entries, at: [path]), in: window)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                do {
+                    try await ArchiveReader.extract(url, paths: [path], base: self.folder, to: folder,
+                                                    password: password, progress: TransferProgress())
+                } catch let error as ArchiveError where error.kind == .wrongPassword {
+                    ArchivePasswords.forget(url)
+                    throw error
+                }
+                return folder.appending(path: name)
+            } catch is CancellationError {
+                try? FileManager.default.removeItem(at: folder)
+                return nil
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                Prompt.error(String(localized: "Cannot unpack \u{201C}\(name)\u{201D}"), error, in: window)
+                return nil
+            }
+        }
     }
 
     /// The archive an archive inside it was opened from, and that one's name there.
@@ -56,6 +82,11 @@ extension FilePanelController {
         /// The server shown in the tab, with its terminal: both stay while other tabs
         /// are shown (`directory` is the local folder the tab goes back to).
         var remote: RemoteLocation?
+        /// The archive or the found files shown in the tab.
+        var archive: ArchiveLocation?
+        var searchResults: (title: String, urls: [URL])?
+        /// The entry the Finder asked this tab to show (listed even when hidden).
+        var finderSelection: String?
         var terminal: ShellTerminalView?
         var showsTerminal = false
         var lock = Lock.none

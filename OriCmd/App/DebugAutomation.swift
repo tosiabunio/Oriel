@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import ApplicationServices
+import Quartz
 import ScreenCaptureKit
 import WebKit
 
@@ -146,6 +147,18 @@ enum DebugAutomation {
                     }
                     try? lines.joined(separator: "\n").write(toFile: snapshot.replacingOccurrences(of: ".png", with: "-accessibility.txt"),
                                                            atomically: true, encoding: .utf8)
+                } else if token == "closebutton", let button = topmost(window).standardWindowButton(.closeButton) {
+                    button.performClick(nil)
+                } else if token == "quicklookstate" {
+                    let target = topmost(window)
+                    if target === window {
+                        testAction("main window")
+                    } else if let preview = target.contentView?.subviews.compactMap({ $0 as? QLPreviewView }).first {
+                        let file = (preview.previewItem as? NSURL)?.lastPathComponent ?? "no file"
+                        testAction("Quick Look " + (preview.isHidden ? "hidden: " : "visible: ") + file)
+                    } else {
+                        testFailure("No Quick Look view in " + target.title)
+                    }
                 } else if token == "renamewait" {
                     // Longer than the user's double-click interval: after a click's
                     // mouse up, the click-to-rename timer has certainly fired.
@@ -644,7 +657,7 @@ enum DebugAutomation {
                           source.tabs.indices.contains(tab) else { continue }
                     _ = target.panelView.tabBar.drop(source.tabs[tab].id, at: position)
                 } else if token.hasPrefix("wheel:"), let lines = Double(token.dropFirst(6)),
-                          let model = topmost(window).contentView as? ModelView {
+                          let model = topmost(window).contentView?.subviews.compactMap({ $0 as? ModelView }).first {
                     // A mouse wheel turned over the Lister's 3D model (lines > 0: up).
                     model.zoom(lines: lines)
                 } else if token.hasPrefix("drawrect:"), let main = window.mainViewController {
@@ -902,6 +915,8 @@ enum DebugAutomation {
                     if let table = findTable(topmost(window).contentView), index >= 0, index < table.numberOfRows {
                         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                     }
+                } else if token.hasPrefix("finderopen:"), let delegate = NSApp.delegate as? AppDelegate {
+                    delegate.application(NSApp, open: [URL(filePath: String(token.dropFirst("finderopen:".count)))])
                 } else if token.hasPrefix("cmd:") {
                     perform(Selector(String(token.dropFirst(4)) + ":"), in: window)
                 } else if token.hasPrefix("text:") {
@@ -991,7 +1006,7 @@ enum DebugAutomation {
                         saveTexts(of: sheet, to: snapshot.replacingOccurrences(of: ".png", with: "-win\(index + 1)-sheet.txt"),
                                   buttons: true)
                     }
-                    if let model = other.contentView as? ModelView,
+                    if let model = other.contentView?.subviews.compactMap({ $0 as? ModelView }).first,
                        let tiff = model.snapshot().tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
                         try? rep.representation(using: .png, properties: [:])?
                             .write(to: URL(filePath: snapshot.replacingOccurrences(of: ".png", with: "-win\(index + 1)-model.png")))
@@ -1174,8 +1189,6 @@ enum DebugAutomation {
     /// Delivers a keystroke the way AppKit does: window key equivalents
     /// (default buttons), then menu key equivalents, then `keyDown`.
     private static func play(_ stroke: KeyStroke, in window: NSWindow) {
-        KeyboardLayout.simulatesNonLatinLayout = stroke.isRussian
-        defer { KeyboardLayout.simulatesNonLatinLayout = false }
         let target = topmost(window)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(
@@ -1205,7 +1218,7 @@ enum DebugAutomation {
                 if !isReturn || target.firstResponder is NSTextView, !toWebView,
                    target.performKeyEquivalent(with: event) { break }
                 if target.attachedSheet == nil, target.sheetParent == nil,
-                   performMenuShortcut(event, in: target) || event.latinized.map({ performMenuShortcut($0, in: target) }) == true {
+                   performMenuShortcut(event.latinized ?? event, in: target) {
                     break
                 }
             }
@@ -1255,7 +1268,7 @@ enum DebugAutomation {
         func find(in menu: NSMenu) -> NSMenuItem? {
             for item in menu.items {
                 if let submenu = item.submenu, let found = find(in: submenu) { return found }
-                if item.keyEquivalent == event.charactersIgnoringModifiers,
+                if item.keyEquivalent.lowercased() == event.charactersIgnoringModifiers?.lowercased(),
                    item.keyEquivalentModifierMask == modifiers,
                    !item.isHidden || item.allowsKeyEquivalentWhenHidden {
                     return item
@@ -1454,8 +1467,6 @@ private struct KeyStroke {
     var charactersIgnoringModifiers: String
     var keyCode: UInt16
     var modifiers: NSEvent.ModifierFlags = []
-    /// Typed with the Russian layout active ("ru+").
-    var isRussian = false
 
     init(characters: String, keyCode: UInt16) {
         self.characters = characters
@@ -1497,7 +1508,7 @@ private struct KeyStroke {
         var parts = token.lowercased().split(separator: "+").map(String.init)
         guard let key = parts.popLast() else { return nil }
         var modifiers: NSEvent.ModifierFlags = []
-        var russian = false
+        var layoutID: String?
         for part in parts {
             switch part {
             case "cmd": modifiers.insert(.command)
@@ -1505,7 +1516,8 @@ private struct KeyStroke {
             case "alt", "opt": modifiers.insert(.option)
             case "ctrl": modifiers.insert(.control)
             case "num": modifiers.insert(.numericPad)
-            case "ru": russian = true
+            case "ru": layoutID = "com.apple.keylayout.RussianWin"
+            case "fr": layoutID = "com.apple.keylayout.French"
             default: return nil
             }
         }
@@ -1518,11 +1530,10 @@ private struct KeyStroke {
             self.init(characters: key, keyCode: Self.keyCodes[Character(key)] ?? 0)
             // "ru+ctrl+d": the same key typed with the Russian – PC layout active ("в";
             // "`" is "]" there on ISO keyboards, "ё" on ANSI ones).
-            if russian, let typed = KeyboardLayout.character(keyCode: keyCode, onLayout: "com.apple.keylayout.RussianWin")
-                ?? Self.russian[Character(key)].map(String.init) {
+            if let layoutID, let typed = KeyboardLayout.character(keyCode: keyCode, shift: modifiers.contains(.shift), onLayout: layoutID)
+                ?? (layoutID == "com.apple.keylayout.RussianWin" ? Self.russian[Character(key)].map(String.init) : nil) {
                 characters = typed
                 charactersIgnoringModifiers = typed
-                isRussian = true
             }
         } else {
             return nil

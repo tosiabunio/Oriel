@@ -117,7 +117,8 @@ extension FilePanelController {
     }
 
     private func canLock(_ index: Int) -> Bool {
-        index == activeTabIndex ? remote == nil && archive == nil && searchResults == nil : tabs[index].remote == nil
+        let tab = index == activeTabIndex ? currentTab() : tabs[index]
+        return tab.remote == nil && tab.archive == nil && tab.searchResults == nil
     }
 
     /// Asks for the tab's own name; an empty one shows the folder's again.
@@ -139,9 +140,10 @@ extension FilePanelController {
 
     /// Opens a tab for the local `directory` (a server is never in two tabs: from a
     /// server tab ⌘T opens the folder the tab goes back to).
-    func openTab(_ directory: URL) {
+    func openTab(_ directory: URL, selecting name: String? = nil) {
         tabs[activeTabIndex] = currentTab()
-        tabs.insert(Tab(directory: directory, sortOrder: sortOrder), at: activeTabIndex + 1)
+        let tab = Tab(directory: directory.standardizedFileURL, selectedName: name, sortOrder: sortOrder, finderSelection: name)
+        tabs.insert(tab, at: activeTabIndex + 1)
         activateTab(at: activeTabIndex + 1)
     }
 
@@ -264,6 +266,10 @@ extension FilePanelController {
     /// The active tab as it is now.
     private func currentTab() -> Tab {
         var tab = tabs[activeTabIndex]
+        // Another tab may be opened before this one's folder has been read.
+        guard pendingTabActivation != tab.id || remote != nil else { return tab }
+        tab.archive = archive
+        tab.searchResults = searchResults
         tab.directory = directory
         tab.selectedName = listView.currentItem?.name
         tab.sortOrder = sortOrder
@@ -275,10 +281,12 @@ extension FilePanelController {
         return tab
     }
 
-    /// Shows the tab: its local folder, or its server with the terminal as it was left.
+    /// Shows the tab: its local folder, its archive or found files, or its server with
+    /// the terminal as it was left.
     /// The terminal of the tab left keeps running there, hidden.
     private func activateTab(at index: Int) {
         activeTabIndex = index
+        pendingTabActivation = nil
         let tab = tabs[index]
         backHistory = tab.backHistory
         forwardHistory = tab.forwardHistory
@@ -309,8 +317,39 @@ extension FilePanelController {
             if tab.terminal == nil, tab.showsTerminal {
                 openTerminal(focusing: false)
             }
+        } else if let location = tab.archive {
+            clearRemote()
+            // Nothing of the tab shown before stays.
+            searchResults = nil
+            isBranchView = false
+            quickFilter = nil
+            onlyNames = nil
+            watcher = nil
+            listView.folderSizes = [:]
+            directory = tab.directory
+            archive = location
+            listView.setMarked([])
+            panelView.pathBar.showsMask = true
+            loadGeneration += 1
+            loadTask?.cancel()
+            loadTask = nil
+            panelView.setLoading(false)
+            showArchiveFolder(selecting: tab.selectedName)
+            reopenArchive(location, selecting: tab.selectedName)
+        } else if let results = tab.searchResults {
+            clearRemote()
+            isBranchView = false
+            quickFilter = nil
+            onlyNames = nil
+            listView.folderSizes = [:]
+            listView.setMarked([])
+            panelView.setLoading(false)
+            showSearchResults(results.urls, root: tab.directory, title: results.title, selecting: tab.selectedName)
         } else {
             clearRemote()
+            pendingTabActivation = tab.id
+            listView.setMarked([])
+            isBranchView = false
             // A tab locked with folder changes allowed comes back to its folder.
             if tab.lock == .allowsChanges, let locked = tab.lockedDirectory, locked != tab.directory.standardizedFileURL {
                 load(locked, recordingHistory: false)

@@ -31,6 +31,7 @@ if [ -d /Applications/OriCmd.app ] && [ ! -e /Applications/Oriel.app ] \
   mv /Applications/OriCmd.app /Applications/Oriel.app
 fi
 ditto "$APP" /Applications/Oriel.app
+scripts/unregister-build.sh "$APP"
 echo $BUILD > "$COUNTER"
 open /Applications/Oriel.app
 echo "Installed Oriel fork build $BUILD ($COMMIT)"

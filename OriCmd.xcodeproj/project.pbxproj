@@ -17,6 +17,7 @@
 		A11000000000000000000205 = {isa = PBXBuildFile; fileRef = A11000000000000000000105; };
 		A11000000000000000000206 = {isa = PBXBuildFile; fileRef = A11000000000000000000106; };
 		A11000000000000000000207 = {isa = PBXBuildFile; fileRef = A11000000000000000000107; };
+		0C1D0000000000000000004B /* OriCmdFinder.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 0C1D00000000000000000040 /* OriCmdFinder.appex */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,6 +27,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 0C1D00000000000000000032;
 			remoteInfo = OriCmdHighlighter;
+		};
+		0C1D0000000000000000004C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0C1D0000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0C1D00000000000000000042;
+			remoteInfo = OriCmdFinder;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -39,6 +47,17 @@
 				0C1D0000000000000000003B /* OriCmdHighlighter.xpc in Embed XPC Services */,
 			);
 			name = "Embed XPC Services";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0C1D0000000000000000004A /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				0C1D0000000000000000004B /* OriCmdFinder.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -55,6 +74,7 @@
 		A11000000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = OriCmdCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A11000000000000000000106 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriCmd/UI/OperationsStore.swift; sourceTree = SOURCE_ROOT; };
 		A11000000000000000000107 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriCmd/UI/TransferQueue.swift; sourceTree = SOURCE_ROOT; };
+		0C1D00000000000000000040 /* OriCmdFinder.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OriCmdFinder.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -69,6 +89,11 @@
 			sourceTree = "<group>";
 		};
 		A11000000000000000000002 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests; sourceTree = "<group>"; };
+		0C1D00000000000000000041 /* FinderExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FinderExtension;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -87,6 +112,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0C1D00000000000000000045 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -97,6 +129,7 @@
 				A11000000000000000000002,
 				A11000000000000000000003,
 				0C1D00000000000000000031 /* Highlighter */,
+				0C1D00000000000000000041 /* FinderExtension */,
 				0C1D00000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,6 +140,7 @@
 				0C1D00000000000000000001 /* OriCmd.app */,
 				0C1D00000000000000000030 /* OriCmdHighlighter.xpc */,
 				A11000000000000000000001,
+				0C1D00000000000000000040 /* OriCmdFinder.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -123,11 +157,13 @@
 				0C1D00000000000000000003 /* Frameworks */,
 				0C1D00000000000000000009 /* Resources */,
 				0C1D0000000000000000003A /* Embed XPC Services */,
+				0C1D0000000000000000004A /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				0C1D00000000000000000039 /* PBXTargetDependency */,
+				0C1D00000000000000000049 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0C1D00000000000000000002 /* OriCmd */,
@@ -172,6 +208,26 @@
             productReference = A11000000000000000000001;
             productType = "com.apple.product-type.bundle.unit-test";
         };
+		0C1D00000000000000000042 /* OriCmdFinder */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C1D00000000000000000043 /* Build configuration list for PBXNativeTarget "OriCmdFinder" */;
+			buildPhases = (
+				0C1D00000000000000000044 /* Sources */,
+				0C1D00000000000000000045 /* Frameworks */,
+				0C1D00000000000000000046 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0C1D00000000000000000041 /* FinderExtension */,
+			);
+			name = OriCmdFinder;
+			productName = OriCmdFinder;
+			productReference = 0C1D00000000000000000040 /* OriCmdFinder.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -211,6 +267,7 @@
 				0C1D00000000000000000006 /* OriCmd */,
 				0C1D00000000000000000032 /* OriCmdHighlighter */,
 				A11000000000000000000004,
+				0C1D00000000000000000042 /* OriCmdFinder */,
 			);
 		};
 /* End PBXProject section */
@@ -224,6 +281,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		0C1D00000000000000000036 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0C1D00000000000000000046 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -248,6 +312,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A11000000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A11000000000000000000200,A11000000000000000000201,A11000000000000000000202,A11000000000000000000203,A11000000000000000000204,A11000000000000000000205,A11000000000000000000206,A11000000000000000000207,); runOnlyForDeploymentPostprocessing = 0; };
+		0C1D00000000000000000044 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -255,6 +326,11 @@
 			isa = PBXTargetDependency;
 			target = 0C1D00000000000000000032 /* OriCmdHighlighter */;
 			targetProxy = 0C1D0000000000000000003C /* PBXContainerItemProxy */;
+		};
+		0C1D00000000000000000049 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0C1D00000000000000000042 /* OriCmdFinder */;
+			targetProxy = 0C1D0000000000000000004C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -309,6 +385,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 38;
 				ENABLE_HARDENED_RUNTIME = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = OriCmdFinder.appex;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/OriCmd-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Oriel;
@@ -386,6 +463,26 @@
 			};
 			name = Debug;
 		};
+		0C1D00000000000000000047 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Finder.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 38;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Finder-Info.plist";
+				MARKETING_VERSION = 2026.12.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.tosiabunio.oriel.Finder;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_APP_SANDBOX = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
 		0C1D00000000000000000038 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -423,6 +520,27 @@
             SWIFT_VERSION = 6.0;
             SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
         }; name = Release; };
+		0C1D00000000000000000048 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Finder.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 38;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Finder-Info.plist";
+				MARKETING_VERSION = 2026.12.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.tosiabunio.oriel.Finder;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ENABLE_APP_SANDBOX = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -454,6 +572,15 @@
 			defaultConfigurationName = Release;
 		};
         A11000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (A11000000000000000000008,A11000000000000000000009,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		0C1D00000000000000000043 /* Build configuration list for PBXNativeTarget "OriCmdFinder" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0C1D00000000000000000047 /* Debug */,
+				0C1D00000000000000000048 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */

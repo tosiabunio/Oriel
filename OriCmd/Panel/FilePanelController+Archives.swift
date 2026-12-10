@@ -37,6 +37,7 @@ extension FilePanelController {
                 listView.setMarked([])
                 // A folder asked for that the archive does not have: its root.
                 let known = folder.isEmpty || entries.contains { $0.path == folder || $0.path.hasPrefix(folder + "/") }
+                pendingTabActivation = nil
                 archive = ArchiveLocation(url: url, folder: known ? folder : "", entries: entries, stamp: stamp, outer: outer)
                 showArchiveFolder(selecting: known ? name : nil)
             } catch {
@@ -242,28 +243,7 @@ extension FilePanelController {
     /// Extracts one entry of the archive into a new temporary folder.
     func extractToTemporaryFolder(_ item: FileItem) async -> URL? {
         guard let archive else { return nil }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "OriCmd-\(UUID().uuidString)")
-        let path = archive.path(of: item.name)
-        do {
-            let password = try await ArchivePasswords.password(
-                for: archive.url, entries: ArchivePasswords.entries(archive.entries, at: [path]), in: view.window)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            do {
-                try await ArchiveReader.extract(archive.url, paths: [path], base: archive.folder, to: folder,
-                                                password: password, progress: TransferProgress())
-            } catch let error as ArchiveError where error.kind == .wrongPassword {
-                ArchivePasswords.forget(archive.url)
-                throw error
-            }
-            return folder.appending(path: item.name)
-        } catch is CancellationError {
-            try? FileManager.default.removeItem(at: folder)
-            return nil
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            Prompt.error(String(localized: "Cannot unpack \u{201C}\(item.name)\u{201D}"), error, in: view.window)
-            return nil
-        }
+        return await archive.extractToTemporaryFolder(item.name, in: view.window)
     }
 
     /// Refuses changes inside archives that cannot be written (rar, iso, …).

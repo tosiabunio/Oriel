@@ -192,10 +192,13 @@ final class FindFilesWindowController: NSWindowController {
         tabPicker.selectedSegment = 0
         updateAdvanced()
 
+        let viewButton = NSButton(title: String(localized: "View (F3)"), target: self, action: #selector(viewFile(_:)))
+        viewButton.keyEquivalent = Shortcut.f(3).key
+        viewButton.keyEquivalentModifierMask = []
         // The status at the leading edge; the buttons at the trailing one, Start Search last.
         let buttons = NSStackView()
         buttons.addView(statusLabel, in: .leading)
-        for button in [feedButton, goToButton, startButton] {
+        for button in [viewButton, feedButton, goToButton, startButton] {
             buttons.addView(button, in: .trailing)
         }
         statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -645,9 +648,35 @@ final class FindFilesWindowController: NSWindowController {
         window?.close()
     }
 
-    @objc private func goToFile(_ sender: Any?) {
+    private var selectedResult: FileSearch.Found? {
         let row = resultsTable.selectedRow
-        guard rows.indices.contains(row), case .file(let found) = rows[row] else { return }
+        guard rows.indices.contains(row), case .file(let found) = rows[row] else { return nil }
+        return found
+    }
+
+    @objc(cm_List:) private func viewFile(_ sender: Any?) {
+        guard let found = selectedResult, let query = search?.query else { return }
+        Task {
+            let url: URL
+            if let entry = found.entry {
+                guard !entry.isDirectory, !entry.isSymbolicLink else { NSSound.beep(); return }
+                let path = entry.path as NSString
+                let archive = FilePanelController.ArchiveLocation(url: found.url, folder: path.deletingLastPathComponent,
+                                                                  entries: [entry])
+                guard let extracted = await archive.extractToTemporaryFolder(path.lastPathComponent, in: window) else { return }
+                url = extracted
+            } else {
+                url = found.url
+            }
+            var info = stat()
+            guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { NSSound.beep(); return }
+            let contentSearch = query.text.isEmpty || query.notContaining ? nil : query.contentSearch
+            ListerWindowController.show(url, title: found.path, search: contentSearch, encoding: found.encoding)
+        }
+    }
+
+    @objc private func goToFile(_ sender: Any?) {
+        guard let found = selectedResult else { return }
         onGoTo?(found)
         window?.close()
     }

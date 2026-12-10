@@ -480,6 +480,24 @@ check "F3 shows an office document as Quick Look does" "[ -f build/shots/reg-f3o
 run f3textkey "alt+s wait text:erver escape f3 wait wait wait wait"
 check "F3 shows a text file with an office extension as text" "grep -q 'BEGIN PRIVATE KEY' build/shots/reg-f3textkey-win1.txt"
 
+# Close the Lister with Quick Look visible, hidden, and after re-entering it from hex.
+printf 'Quick Look test\n' > $L/preview.txt
+quicklookclose() {
+  local name="ql-$1" keys=$2
+  shift 2
+  local base="build/shots/reg-$name"
+  local expected=$(printf '%s\n' "$@" 'main window')
+  run "$name" "alt+p wait text:review.txt escape f3 wait 7 quicklookstate $keys quicklookstate"
+  check "Lister closes after Quick Look ($name)" '[ -f "$base.png" ] && [ ! -e "$base-error.txt" ] && [[ "$(<"$base-actions.txt")" == "$expected" ]]'
+}
+shown='Quick Look visible: preview.txt'
+hidden='Quick Look hidden: no file'
+quicklookclose visible 'escape' "$shown"
+quicklookclose text '1 quicklookstate escape' "$shown" "$hidden"
+quicklookclose hex '3 quicklookstate 7 quicklookstate escape' "$shown" "$hidden" "$shown"
+quicklookclose shortcut '1 quicklookstate cmd+w' "$shown" "$hidden"
+quicklookclose button 'closebutton' "$shown"
+
 # Lister encodings: UTF-16 is told by itself (no byte order mark here); S shows DOS
 # (866) and is kept for the next file (N); A from hex shows Windows-1251 text; the
 # text's context menu lists the encodings, the chosen one checked.
@@ -1097,6 +1115,32 @@ check "a tab dragged along its bar changes places" "panels taborder | grep -q '^
 run tabclose "cmd+t wait alt+a wait text:lpha enter wait tabclose:0 wait"
 check "a tab's close button closes it" "panels tabclose | grep -q '^left\*: .*/left/alpha |.*tabs: alpha$'"
 
+# Finder opens a new tab on the active side. A hidden file is revealed in that tab only.
+scripts/test/mkdata.sh
+run findertab "tab finderopen:$PWD/$L/.hidden wait wait"
+check "Finder selects a hidden file in a new right tab" "panels findertab | grep -Fqx 'right*: $PWD/$L | cursor: .hidden | tabs: right, left'"
+run finderfolder "finderopen:$PWD/$L/alpha wait wait"
+check "Finder opens a directory in its own tab" "panels finderfolder | grep -Fqx 'left*: $PWD/$L/alpha | cursor: .. | tabs: left, alpha'"
+run finderarchive "alt+a wait text:rchive-test escape enter wait wait finderopen:$PWD/$R wait wait ctrl+shift+tab wait wait"
+check "Returning from a Finder tab restores the archive" "panels finderarchive | grep -Fq 'left*: $PWD/$L/archive-test.zip |'"
+run finderrapid "finderopen:$PWD/$L/alpha finderopen:$PWD/$L/beta wait wait ctrl+shift+tab wait wait"
+check "Successive Finder requests keep their own tabs" "panels finderrapid | grep -Fqx 'left*: $PWD/$L/alpha | cursor: .. | tabs: left, alpha, beta'"
+# A tab keeps the files found fed to it, and a filter of the tab left stays out of an archive's.
+run tabfound "alt+f7 wait set:findIn=$PWD/$L set:findMask=*.md click:Start_Search wait wait click:Feed_to_Panel wait wait cmd+t wait wait ctrl+shift+tab wait wait"
+check "Returning to a tab with found files shows them again" "panels tabfound | grep -q '^left\*: Search results: \*.md in ' && panels tabfound | grep -qx 'left items: notes.md'"
+run tabfilter "alt+a wait text:rchive-test escape enter wait wait finderopen:$PWD/$L wait wait cmd:cm_QuickFilter wait text:readme enter wait ctrl+shift+tab wait wait"
+check "Returning to an archive's tab leaves the other tab's filter behind" "panels tabfilter | grep -Fq 'left*: $PWD/$L/archive-test.zip |' && panels tabfilter | grep -q '^left items: .*notes.md'"
+
+# LaunchServices delivers the extension's URL on a cold start, including escaped path characters.
+finderName='План #1 — 100%.txt'
+touch "$L/alpha/$finderName"
+finderURL=$(python3 -c 'import sys, urllib.parse; print("oriel://reveal" + urllib.parse.quote(sys.argv[1]))' "$PWD/$L/alpha/$finderName")
+finderShot=$(mktemp -d "$PWD/build/shots/finder-launch.XXXXXX")
+timeout 30 open -g -W -n --env "ORICMD_LEFT=$PWD/$L" --env "ORICMD_RIGHT=$PWD/$R" \
+  --env "ORICMD_KEYS=wait wait" --env "ORICMD_SNAPSHOT=$finderShot/launch.png" --env ORICMD_QUIT=1 \
+  -a "$PWD/build/DerivedData/Build/Products/Debug/OriCmd.app" "$finderURL"
+check "Finder URL opens the exact file at launch" "grep -Fqx 'left*: $PWD/$L/alpha | cursor: $finderName | tabs: left, alpha' '$finderShot/launch-panels.txt'"
+
 # The middle button (the mouse wheel) closes the tab it is clicked on, the current one
 # or another.
 run tabmiddle "cmd+t wait alt+a wait text:lpha enter wait tabmiddleclick:0 wait wait"
@@ -1212,6 +1256,29 @@ archfind afolder "set:findMask=deeper set:findArchives=on click:Advanced set:fin
 check "Find Files: a folder in an archive" "[ \"\$(archfound afolder)\" = 'archive-test.zip/beta/deep/deeper ' ]"
 archfind agoto "set:findMask=inside.txt set:findArchives=on" "click:Go_to_File wait wait wait"
 check "Find Files: Go to File opens the archive at the entry" "panels agoto | grep -q '^left\*: .*/arch/archive-test.zip/alpha | cursor: inside.txt'"
+
+# F3 in Find Files opens the selected result. F3 in Lister repeats that search.
+V=$L/find-view
+mkdir -p "$V"
+printf 'keyboard key KEY42 key42 Key7\n' > "$V/sample.md"
+(cd "$V" && zip -q files.zip sample.md)
+viewResult() { run "$1" "alt+f7 wait set:findIn=$PWD/$V set:findMask=sample.md $2 click:Start_Search wait wait wait $3"; }
+viewResult fvname "" "f3 wait wait"
+check "Find Files: F3 views a name-only result" "grep -Fl 'keyboard key KEY42 key42 Key7' build/shots/reg-fvname-win*.txt | grep -q ."
+viewResult fvtext "set:findText=key set:findWholeWords=on" "set:findText=changed f3 f3 wait"
+check "Find Files: F3 uses the original whole-word query on the first press" "grep -Fqx '[selected: key]' build/shots/reg-fvtext-win*.txt"
+viewResult fvregex "set:findText=Key[0-9]+ set:findTextRegex=on" "f3 wait f3 f3 wait"
+check "Find Files: repeated F3 selects the next regex match" "grep -Fqx '[selected: key42]' build/shots/reg-fvregex-win*.txt"
+viewResult fvback "" "f3 wait escape wait"
+check "Find Files: closing the viewer returns to results" "grep -Fq '[row] $PWD/$V/sample.md' build/shots/reg-fvback-win1.txt && [ ! -f build/shots/reg-fvback-win2.txt ]"
+viewResult fvarchive "set:findText=KEY42 set:findCase=on set:findArchives=on" "f3 wait wait f3 wait"
+check "Find Files: F3 views and searches the actual archive entry" "grep -l '^sample.md — .*files.zip' build/shots/reg-fvarchive-win*.txt | xargs grep -Fqx '[selected: KEY42]'"
+
+printf 'окно бар\n' | iconv -f UTF-8 -t CP866 > "$V/dos.txt"
+viewResult fvencoding "set:findMask=dos.txt set:findText=бар set:findEncoding=All_of_them" "f3 f3 wait"
+check "Find Files: viewer uses the matching encoding from an all-encodings search" "grep -Fqx '[selected: бар]' build/shots/reg-fvencoding-win*.txt"
+viewResult fvhex "set:findEncoding=Hex set:findText=6B_65_79" "f3 f3 wait"
+check "Find Files: F3 selects the matched bytes in the hex dump" "grep -Fqx '[selected: 6B 65 79]' build/shots/reg-fvhex-win*.txt"
 
 # Find Files with the Spotlight index: the files come from the index (only those
 # named so are looked at), by the subfolder levels too. Skipped without indexing.
@@ -1446,8 +1513,8 @@ check "Multi-Rename: names edited one by one" "[ \"\$(rows redit)\" = '[row] fil
 scripts/test/mkdata.sh
 cprep() { printf 'a\nb\nc\n' > $L/c1.txt; printf 'a\nB\nc\n' > $L/c2.txt; printf 'one\r\ntwo\r\n' > $L/w1.txt; printf 'one\r\nTWO\r\nthree\r\n' > $L/w2.txt; }
 compare() { echo "plus wait cmd+a text:$1 enter wait cmd:cm_CompareFilesByContent wait wait"; }
-cprep; run crt "$(compare 'c?.txt') click:Copy_to_Right_→ wait click:Save wait"
-check "Compare: a difference copied to the right and saved" "[ \"\$(cat $L/c2.txt)\" = \"\$(printf 'a\nb\nc')\" ]"
+cprep; run crt "$(compare 'c?.txt') click:Copy_to_Right_→ wait ru+cmd+s wait"
+check "Compare: Russian Cmd+S saves a difference copied to the right" "[ \"\$(cat $L/c2.txt)\" = \"\$(printf 'a\nb\nc')\" ]"
 cprep; run clt "$(compare 'c?.txt') click:←_Copy_to_Left wait click:Save wait"
 check "Compare: a difference copied to the left and saved" "[ \"\$(cat $L/c1.txt)\" = \"\$(printf 'a\nB\nc')\" ]"
 cprep; run ced "$(compare 'c?.txt') click:Edit_Line… wait set:compareLeftLine=X click:OK wait click:Save wait"
@@ -1536,6 +1603,28 @@ run lcase "alt+f wait text:ind escape f3 wait wait shift+f7 wait set:listerFind=
 check "Lister: case sensitive, not found" "[ -z \"\$(selected lcase)\" ]"
 run lhex "alt+a wait text:rchive-t escape f3 wait wait 1 wait shift+f7 wait set:listerFind=50_4B_03_04 set:listerFindHex=on enter wait wait"
 check "Lister: bytes in hex found in the hex dump" "[ \"\$(selected lhex)\" = '50 4B 03 04' ]"
+
+# Shortcuts use physical keys in the viewer, menus and panels; editable text uses the active layout.
+scripts/test/mkdata.sh
+printf 'alpha фокус alpha\n' > "$L/layout.txt"
+layoutView="alt+l wait text:ayout escape f3 wait wait"
+run layoutfind "$layoutView ru+cmd+f wait text:фокус enter wait"
+check "Russian Cmd+F searches inside the viewer" "grep -Fqx '[selected: фокус]' build/shots/reg-layoutfind-win1.txt && [ ! -e build/shots/reg-layoutfind-win2.txt ]"
+run layoutprint "$layoutView ru+cmd+p wait"
+check "Russian Cmd+P prints the viewed file" "cmp -s '$L/layout.txt' build/shots/reg-layoutprint-print.txt"
+run layoutlatin "$layoutView fr+a wait"
+check "French A key chooses the viewer's ANSI encoding" "head -1 build/shots/reg-layoutlatin-win1.txt | grep -q 'Windows-1251$'"
+run layoutclose "$layoutView fr+cmd+w wait"
+check "French Cmd+W closes the viewer" "[ -f build/shots/reg-layoutclose.png ] && [ ! -f build/shots/reg-layoutclose-win1.txt ]"
+run layoutpanel "ru+cmd+f wait"
+check "Russian Cmd+F opens Find Files from a panel" "grep -Fxq 'Find Files' build/shots/reg-layoutpanel-win1.txt"
+run layoutfield "ru+cmd+f wait set:findMask=unused fr+cmd+a ru+f wait"
+check "Command-A replaces the field contents; an unmodified Russian key types Cyrillic" "grep -Fxq 'а' build/shots/reg-layoutfield-win1.txt"
+
+run layoutmkdir "ru+cmd+shift+n wait text:layout-folder enter wait"
+check "Russian Cmd+Shift+N runs the panel shortcut" "[ -d '$L/layout-folder' ]"
+run layoutcopy "alt+l wait text:ayout.txt escape ru+ctrl+c tab ru+ctrl+v wait wait"
+check "Russian Ctrl+C and Ctrl+V copy the selected file between panels" "cmp -s '$L/layout.txt' '$R/layout.txt'"
 
 # Printing (a test run writes what would be printed to -print.txt): the file list,
 # with the subfolders' files, a text file (its encoding read), the Lister's text.
